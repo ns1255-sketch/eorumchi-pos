@@ -5,7 +5,7 @@
 @media(max-width:700px) and (orientation:portrait){header small{display:none}main{grid-template-columns:minmax(0,1fr) 39%;gap:6px;padding:6px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.item{font-size:14px;min-height:75px}.side{padding:7px}.actions button{font-size:14px}.total{font-size:25px}}
 @media(orientation:landscape) and (max-height:550px){header{height:42px;padding:4px 8px}h1{font-size:17px}header small{font-size:10px}main{height:calc(100vh - 42px);gap:5px;padding:5px;grid-template-columns:minmax(0,1fr) 35%}.grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.item{min-height:56px;font-size:12px;border-radius:7px}.item span{font-size:12px;margin-top:3px}.side{padding:6px}h2{font-size:15px;margin-bottom:4px}.actions button{min-height:36px;font-size:13px}.decaf{min-height:30px;font-size:13px}.total{font-size:23px;padding:4px}.qty{width:36px;height:36px}.line{font-size:12px}.status,.note{font-size:10px}}
 </style></head><body>
-<header><h1>어름치카페 POS <small>iPad Air 2 경량판 · 2026.12.06 V2</small></h1><div><button id="sound" type="button">🔊 소리</button> <button id="wake" type="button">화면유지</button> <button id="full" type="button">전체화면</button></div></header>
+<header><h1>어름치카페 POS <small>iPad Air 2 경량판 · 2026.12.06 V3 최종판</small></h1><div><button id="sound" type="button">🔊 소리</button> <button id="wake" type="button">화면유지</button> <button id="full" type="button">전체화면</button></div></header>
 <main><section><h2>음료 · 빵</h2><div class="grid" id="menu">
 <button type="button" class="item" data-index="0">아메리카노<span>3,500원</span></button>
 <button type="button" class="item" data-index="1">카페라떼<span>4,500원</span></button>
@@ -109,7 +109,48 @@ document.addEventListener('click',unlockAudio,true);
 
 /* 버튼 효과음 */
 
+/* 구형 iPad Safari: HTML Audio 우선, Web Audio 예비 경로 */
+var audioClips={};
+function makeClip(notes){
+var rate=22050, unit=Math.floor(rate*0.18), count=unit*notes.length;
+var bytes=[];
+function word(v,n){for(var j=0;j<n;j++)bytes.push(String.fromCharCode((v >>> (j*8))&255));}
+function tag(v){bytes.push(v);}
+tag('RIFF');word(36+count*2,4);tag('WAVE');tag('fmt ');word(16,4);
+word(1,2);word(1,2);word(rate,4);word(rate*2,4);word(2,2);word(16,2);
+tag('data');word(count*2,4);
+for(var i=0;i<count;i++){
+var k=i%unit,t=k/rate,f=notes[Math.floor(i/unit)];
+var env=Math.min(1,k/100)*Math.max(0,1-k/unit);
+var v=Math.round(22000*Math.sin(2*Math.PI*f*t)*env*env);
+word(v&65535,2);
+}
+var a=new Audio();
+a.preload='auto';
+a.src='data:audio/wav;base64,'+window.btoa(bytes.join(''));
+return a;
+}
+try{
+audioClips.tap=makeClip([880]);
+audioClips.minus=makeClip([440]);
+audioClips.pay=makeClip([784,1046]);
+}catch(e){}
 function sound(kind,test){
+var key=kind==='pay'?'pay':kind==='minus'?'minus':'tap';
+var a=audioClips[key];
+if(!a){webSound(key,test);return;}
+try{
+if(!a.paused)a.pause();
+try{a.currentTime=0;}catch(e){}
+var p=a.play();
+if(p&&p.then){
+p.then(function(){if(test)toast('효과음 테스트 · 기기 음량 확인');},
+function(){webSound(key,test);});
+}else if(test){toast('효과음 테스트 · 기기 음량 확인');}
+}catch(e){webSound(key,test);}
+}
+
+function webSound(kind,test){
 try{
 var C=window.AudioContext||window.webkitAudioContext;
 
