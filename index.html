@@ -5,8 +5,9 @@
 @media(max-width:700px) and (orientation:portrait){header small{display:none}main{grid-template-columns:minmax(0,1fr) 39%;gap:6px;padding:6px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.item{font-size:14px;min-height:75px}.side{padding:7px}.actions button{font-size:14px}.total{font-size:25px}}
 @media(orientation:landscape) and (max-height:550px){header{height:42px;padding:4px 8px}h1{font-size:17px}header small{font-size:10px}main{height:calc(100vh - 42px);gap:5px;padding:5px;grid-template-columns:minmax(0,1fr) 35%}.grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.item{min-height:56px;font-size:12px;border-radius:7px}.item span{font-size:12px;margin-top:3px}.side{padding:6px}h2{font-size:15px;margin-bottom:4px}.actions button{min-height:36px;font-size:13px}.decaf{min-height:30px;font-size:13px}.total{font-size:23px;padding:4px}.qty{width:36px;height:36px}.line{font-size:12px}.status,.note{font-size:10px}}
 </style></head><body>
-<header><h1>어름치카페 POS <small>iPad Air 2 경량판 · 2026.12.06</small></h1><div><button id="sound" type="button">🔊 소리</button> <button id="wake" type="button">화면유지</button> <button id="full" type="button">전체화면</button></div></header>
-<main><section><h2>음료 · 빵</h2><div class="grid" id="menu"><button type="button" class="item" data-index="0">아메리카노<span>4,500원</span></button>
+<header><h1>어름치카페 POS <small>iPad Air 2 경량판 · 2026.12.06 V2</small></h1><div><button id="sound" type="button">🔊 소리</button> <button id="wake" type="button">화면유지</button> <button id="full" type="button">전체화면</button></div></header>
+<main><section><h2>음료 · 빵</h2><div class="grid" id="menu">
+<button type="button" class="item" data-index="0">아메리카노<span>3,500원</span></button>
 <button type="button" class="item" data-index="1">카페라떼<span>4,500원</span></button>
 <button type="button" class="item" data-index="2">바닐라라떼<span>4,500원</span></button>
 <button type="button" class="item" data-index="3">카페모카<span>4,500원</span></button>
@@ -25,27 +26,350 @@
 <button type="button" class="item" data-index="16">루이보스(유기농)<span>3,500원</span></button>
 <button type="button" class="item" data-index="17">빵<span>3,000원</span></button></div><div class="note">메뉴 선택 후 ＋ / － 로 수량 조절 · 디카페인 +500원</div></section><aside class="side"><h2>주문내역</h2><div class="orders" id="orders"></div><button class="decaf" id="decaf">디카페인 +500원</button><div class="total" id="total">0원</div><div class="actions"><button class="card" id="card">카드 결제</button><button class="cash" id="cash">현금 결제</button><button class="cancel" id="cancel">전체 취소</button><button class="sales" id="sales">오늘 매출</button></div><div class="status" id="status">결제 기록용 · 카드단말기 미연동</div></aside></main><div id="toast" class="toast" role="status"></div>
 <script>
-(function(){'use strict';
-var items=[["아메리카노", 4500], ["카페라떼", 4500], ["바닐라라떼", 4500], ["카페모카", 4500], ["초코라떼", 4500], ["흑임자라떼", 4500], ["미숫가루", 4500], ["딸기라떼", 4500], ["망고라떼", 4500], ["스무디", 4500], ["에이드", 4500], ["병음료", 4500], ["유자차", 4500], ["자몽차", 4500], ["레몬차", 4500], ["캐모마일(유기농)", 3500], ["루이보스(유기농)", 3500], ["빵", 3000]], order=[], ctx=null,timer=null,lock=null,storageOK=true,prev=0;
+(function(){
+'use strict';
+
+var items=[
+["아메리카노",3500],
+["카페라떼",4500],
+["바닐라라떼",4500],
+["카페모카",4500],
+["초코라떼",4500],
+["흑임자라떼",4500],
+["미숫가루",4500],
+["딸기라떼",4500],
+["망고라떼",4500],
+["스무디",4500],
+["에이드",4500],
+["병음료",4500],
+["유자차",4500],
+["자몽차",4500],
+["레몬차",4500],
+["캐모마일(유기농)",3500],
+["루이보스(유기농)",3500],
+["빵",3000]
+],order=[],ctx=null,timer=null,lock=null,storageOK=true,prev=0;
+
 var $=function(id){return document.getElementById(id);};
-function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')+'원';}
-function day(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
-function get(k){try{return localStorage.getItem(k);}catch(e){storageOK=false;$('status').textContent='저장소 사용 불가 · Safari 웹주소에서 실행하세요.';return null;}}
-function set(k,v){try{localStorage.setItem(k,v);return true;}catch(e){storageOK=false;$('status').textContent='저장 실패 · 결제를 기록하지 못했습니다.';return false;}}
-function toast(s){$('toast').textContent=s;$('toast').className='toast on';clearTimeout(timer);timer=setTimeout(function(){$('toast').className='toast';},2600);}
-function sound(kind){try{var C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!ctx)ctx=new C();if(ctx.state==='suspended'&&ctx.resume)ctx.resume();var notes=kind==='pay'?[784,1046]:kind==='minus'?[440]:[790];for(var i=0;i<notes.length;i++){var t=ctx.currentTime+i*.16,o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=notes[i];g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g);g.connect(ctx.destination);o.onended=(function(a,b){return function(){a.disconnect();b.disconnect();};})(o,g);o.start(t);o.stop(t+.14);}}catch(e){}}
-function sum(){var s=0;for(var i=0;i<order.length;i++)s+=order[i].p*order[i].q;return s;}
-function add(n,p){for(var i=0;i<order.length;i++){if(order[i].n===n){order[i].q++;sound();render();return;}}order.push({n:n,p:p,q:1});sound();render();}
-function qty(i,d){order[i].q+=d;if(order[i].q<=0)order.splice(i,1);sound(d<0?'minus':'tap');render();}
-function el(tag,cls,txt){var e=document.createElement(tag);e.className=cls;if(txt!==undefined)e.textContent=txt;return e;}
-function render(){var box=$('orders'),scroll=box.scrollTop;while(box.firstChild)box.removeChild(box.firstChild);for(var i=0;i<order.length;i++){(function(i){var x=order[i],line=el('div','line'),step=el('div','step'),minus=el('button','qty','−'),plus=el('button','qty','+');line.appendChild(el('strong','',x.n));line.appendChild(el('span','amount',fmt(x.p*x.q)));minus.onclick=function(){qty(i,-1);};plus.onclick=function(){qty(i,1);};step.appendChild(minus);step.appendChild(el('strong','',String(x.q)));step.appendChild(plus);line.appendChild(step);box.appendChild(line);})(i);}box.scrollTop=scroll;$('total').textContent=fmt(sum());}
-function daily(){var x=get('eorumchiDaily:'+day());try{return x?JSON.parse(x):{card:0,cash:0,count:0};}catch(e){storageOK=false;return {card:0,cash:0,count:0};}}
-function pay(type){var amount=sum();if(!amount){toast('주문내역이 없습니다.');return;}var d=daily();if(!storageOK){alert('저장소를 사용할 수 없습니다. 주문은 그대로 유지됩니다.');return;}d[type]+=amount;d.count++;if(!set('eorumchiDaily:'+day(),JSON.stringify(d))){alert('매출 저장 실패. 주문은 그대로 유지됩니다.');return;}var old=Number(get('eorumchiSales')||0);set('eorumchiSales',String(old+amount));sound('pay');toast((type==='card'?'카드':'현금')+' 결제 기록 · '+fmt(amount));order=[];render();}
-var buttons=$('menu').getElementsByTagName('button');for(var i=0;i<buttons.length;i++){(function(i){buttons[i].onclick=function(){add(items[i][0],items[i][1]);};})(i);}
-$('decaf').onclick=function(){add('디카페인',500);};$('card').onclick=function(){pay('card');};$('cash').onclick=function(){pay('cash');};$('cancel').onclick=function(){if(order.length&&confirm('주문 전체를 취소할까요?')){order=[];sound('minus');render();}};
-$('sales').onclick=function(){var d=daily();alert(day()+' 오늘 매출 (이 버전 기록)\n'+d.count+'건 / '+fmt(d.card+d.cash)+'\n카드 '+fmt(d.card)+'\n현금 '+fmt(d.cash)+'\n기존 포함 누적 '+fmt(Number(get('eorumchiSales')||0)));};
-$('sound').onclick=function(){sound('pay');toast('효과음 테스트');};$('full').onclick=function(){var r=document.documentElement;if(document.fullscreenElement&&document.exitFullscreen){document.exitFullscreen();}else if(r.requestFullscreen){try{var p=r.requestFullscreen();if(p&&p.catch)p.catch(function(){toast('Safari 공유 → 홈 화면에 추가');});}catch(e){toast('Safari 공유 → 홈 화면에 추가');}}else{alert('Safari 공유 버튼 → 홈 화면에 추가 후 아이콘으로 실행하세요.');}};
-$('wake').onclick=function(){if(!navigator.wakeLock){alert('이 아이패드에서는 설정 → 디스플레이 및 밝기 → 자동 잠금 → 안 함으로 설정하세요.');return;}if(lock){lock.release();lock=null;$('wake').textContent='화면유지';return;}navigator.wakeLock.request('screen').then(function(l){lock=l;$('wake').textContent='화면유지 ON';l.addEventListener('release',function(){lock=null;$('wake').textContent='화면유지';});}).catch(function(){alert('설정에서 자동 잠금을 확인하세요.');});};
-get('eorumchiSales');render();
+
+function fmt(n){
+return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')+'원';
+}
+
+function day(){
+var d=new Date();
+return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+}
+
+function get(k){
+try{return localStorage.getItem(k);}
+catch(e){
+storageOK=false;
+$('status').textContent='저장소 사용 불가 · Safari 웹주소에서 실행하세요.';
+return null;
+}
+}
+
+function set(k,v){
+try{
+localStorage.setItem(k,v);
+return true;
+}catch(e){
+storageOK=false;
+$('status').textContent='저장 실패 · 결제를 기록하지 못했습니다.';
+return false;
+}
+}
+
+function toast(s){
+$('toast').textContent=s;
+$('toast').className='toast on';
+clearTimeout(timer);
+timer=setTimeout(function(){
+$('toast').className='toast';
+},2600);
+}
+
+/* iPad Safari 오디오 활성화 */
+
+function unlockAudio(){
+try{
+var C=window.AudioContext||window.webkitAudioContext;
+if(!C)return;
+if(!ctx||ctx.state==='closed')ctx=new C();
+if(ctx.state!=='running'&&ctx.resume){
+var p=ctx.resume();
+if(p&&p.catch)p.catch(function(){});
+}
+}catch(e){}
+}
+
+document.addEventListener('touchend',unlockAudio,true);
+document.addEventListener('click',unlockAudio,true);
+
+/* 버튼 효과음 */
+
+function sound(kind,test){
+try{
+var C=window.AudioContext||window.webkitAudioContext;
+
+if(!C){
+if(test)toast('오디오 기능을 지원하지 않습니다.');
+return;
+}
+
+if(!ctx||ctx.state==='closed')ctx=new C();
+
+function play(){
+try{
+var notes=kind==='pay'?[784,1046]:kind==='minus'?[440]:[880];
+
+for(var i=0;i<notes.length;i++){
+var t=ctx.currentTime+i*0.17;
+var o=ctx.createOscillator();
+var g=ctx.createGain();
+
+o.type='triangle';
+o.frequency.value=notes[i];
+
+g.gain.setValueAtTime(0.30,t);
+g.gain.exponentialRampToValueAtTime(0.001,t+0.16);
+
+o.connect(g);
+g.connect(ctx.destination);
+
+o.onended=(function(a,b){
+return function(){
+a.disconnect();
+b.disconnect();
+};
+})(o,g);
+
+o.start(t);
+o.stop(t+0.18);
+}
+
+if(test)toast('효과음 테스트 · 음량을 확인하세요.');
+
+}catch(e){
+if(test)toast('효과음 재생 오류');
+}
+}
+
+if(ctx.state&&ctx.state!=='running'&&ctx.resume){
+var p=ctx.resume();
+if(p&&p.then){
+p.then(play).catch(function(){
+if(test)toast('소리 버튼을 다시 눌러주세요.');
+});
+}else{
+play();
+}
+}else{
+play();
+}
+
+}catch(e){
+if(test)toast('오디오 설정을 확인하세요.');
+}
+}
+
+function sum(){
+var s=0;
+for(var i=0;i<order.length;i++)
+s+=order[i].p*order[i].q;
+return s;
+}
+
+function add(n,p){
+for(var i=0;i<order.length;i++){
+if(order[i].n===n){
+order[i].q++;
+sound();
+render();
+return;
+}
+}
+order.push({n:n,p:p,q:1});
+sound();
+render();
+}
+
+function qty(i,d){
+order[i].q+=d;
+if(order[i].q<=0)order.splice(i,1);
+sound(d<0?'minus':'tap');
+render();
+}
+
+function el(tag,cls,txt){
+var e=document.createElement(tag);
+e.className=cls;
+if(txt!==undefined)e.textContent=txt;
+return e;
+}
+
+function render(){
+var box=$('orders'),scroll=box.scrollTop;
+
+while(box.firstChild)
+box.removeChild(box.firstChild);
+
+for(var i=0;i<order.length;i++){
+(function(i){
+var x=order[i],
+line=el('div','line'),
+step=el('div','step'),
+minus=el('button','qty','−'),
+plus=el('button','qty','+');
+
+line.appendChild(el('strong','',x.n));
+line.appendChild(el('span','amount',fmt(x.p*x.q)));
+
+minus.onclick=function(){qty(i,-1);};
+plus.onclick=function(){qty(i,1);};
+
+step.appendChild(minus);
+step.appendChild(el('strong','',String(x.q)));
+step.appendChild(plus);
+line.appendChild(step);
+box.appendChild(line);
+})(i);
+}
+
+box.scrollTop=scroll;
+$('total').textContent=fmt(sum());
+}
+
+function daily(){
+var x=get('eorumchiDaily:'+day());
+try{
+return x?JSON.parse(x):{card:0,cash:0,count:0};
+}catch(e){
+storageOK=false;
+return {card:0,cash:0,count:0};
+}
+}
+
+function pay(type){
+var amount=sum();
+
+if(!amount){
+toast('주문내역이 없습니다.');
+return;
+}
+
+var d=daily();
+
+if(!storageOK){
+alert('저장소를 사용할 수 없습니다. 주문은 그대로 유지됩니다.');
+return;
+}
+
+d[type]+=amount;
+d.count++;
+
+if(!set('eorumchiDaily:'+day(),JSON.stringify(d))){
+alert('매출 저장 실패. 주문은 그대로 유지됩니다.');
+return;
+}
+
+var old=Number(get('eorumchiSales')||0);
+set('eorumchiSales',String(old+amount));
+
+sound('pay');
+toast((type==='card'?'카드':'현금')+' 결제 기록 · '+fmt(amount));
+
+order=[];
+render();
+}
+
+var buttons=$('menu').getElementsByTagName('button');
+
+for(var i=0;i<buttons.length;i++){
+(function(i){
+buttons[i].onclick=function(){
+add(items[i][0],items[i][1]);
+};
+})(i);
+}
+
+$('decaf').onclick=function(){
+add('디카페인',500);
+};
+
+$('card').onclick=function(){
+pay('card');
+};
+
+$('cash').onclick=function(){
+pay('cash');
+};
+
+$('cancel').onclick=function(){
+if(order.length&&confirm('주문 전체를 취소할까요?')){
+order=[];
+sound('minus');
+render();
+}
+};
+
+$('sales').onclick=function(){
+var d=daily();
+alert(day()+' 오늘 매출 (이 버전 기록)\n'+d.count+'건 / '+fmt(d.card+d.cash)+'\n카드 '+fmt(d.card)+'\n현금 '+fmt(d.cash)+'\n기존 포함 누적 '+fmt(Number(get('eorumchiSales')||0)));
+};
+
+$('sound').onclick=function(){
+sound('pay',true);
+};
+
+$('full').onclick=function(){
+var r=document.documentElement;
+if(document.fullscreenElement&&document.exitFullscreen){
+document.exitFullscreen();
+}else if(r.requestFullscreen){
+try{
+var p=r.requestFullscreen();
+if(p&&p.catch)p.catch(function(){
+toast('Safari 공유 → 홈 화면에 추가');
+});
+}catch(e){
+toast('Safari 공유 → 홈 화면에 추가');
+}
+}else{
+alert('Safari 공유 버튼 → 홈 화면에 추가 후 아이콘으로 실행하세요.');
+}
+};
+
+$('wake').onclick=function(){
+if(!navigator.wakeLock){
+alert('이 아이패드에서는 설정 → 디스플레이 및 밝기 → 자동 잠금 → 안 함으로 설정하세요.');
+return;
+}
+
+if(lock){
+lock.release();
+lock=null;
+$('wake').textContent='화면유지';
+return;
+}
+
+navigator.wakeLock.request('screen').then(function(l){
+lock=l;
+$('wake').textContent='화면유지 ON';
+
+l.addEventListener('release',function(){
+lock=null;
+$('wake').textContent='화면유지';
+});
+
+}).catch(function(){
+alert('설정에서 자동 잠금을 확인하세요.');
+});
+};
+
+get('eorumchiSales');
+render();
+
 })();
 </script></body></html>
